@@ -135,6 +135,12 @@
       "file": true
     },
     {
+      "name": "EXTRA_MCP_CONFIG",
+      "description": "Path to a JSON file of extra MCP servers ({\"mcpServers\": {...}}) merged over ./config/mcp-config.json by server name: a new name is added, an existing name replaces the default entry; ignored if the file does not exist",
+      "default": "./instructions/extra-mcp-config.json",
+      "file": true
+    },
+    {
       "name": "RERUN_CONFIG_PATH",
       "description": "Path to the rerun-specific config file consumed only by rerun-qa; rerun-qa fails if this file does not exist",
       "default": "./instructions/rerun-config.json",
@@ -142,7 +148,7 @@
     }
   ],
   "restricted-tools": ["browser_run_code_unsafe"],
-  "navigation-tools": ["browser_navigate", "browser_navigate_back", "browser_reload"],
+  "navigation-tools": ["browser_navigate", "browser_navigate_back", "reload_page"],
   "id-enforced-tools": {
     "browser_click": ["target"],
     "browser_fill_form": ["ref"]

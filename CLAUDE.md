@@ -97,6 +97,7 @@ Files mounted at `/agent/instructions/` control agent behavior:
 - **`allowed-domains.yaml`** — Playwright domain allowlist; agent cannot navigate outside these origins
 - **`email-permissions.yaml`** — Controls sender/recipient allowlist for email MCP
 - **`extra-instructions.md`** — Injected into every test run (used for URL rewriting: `localhost` → `host.docker.internal`)
+- **`extra-mcp-config.json`** — Optional `{"mcpServers": {...}}` merged over the agent's built-in MCP config by server name (adds servers or replaces `playwright`/`email`); path set by the `EXTRA_MCP_CONFIG` agent param
 - test instruction `.md` files — Agent test cases (the agent's system prompt lives separately at `/agent/config/system.prompt.md`)
 
 The `waterwheel/files/bootstrap/` directory contains example/default versions of all these files.

@@ -1039,6 +1039,7 @@ reset-test-config [-ap <agent-path>] [-cp <config-helpers-path>] [-t] [-i]
 ### Behavior
 - When neither `-t` nor `-i` is provided, **both** operations are performed.
 - `email-permissions.yaml` is always preserved when resetting instructions.
+- Resetting instructions also deletes `extra-mcp-config.json`, so the agent goes back to only its default MCP servers (`playwright`, `email`).
 - Resetting instructions also clears the `extra-instructions` entries (such as `host-testing`) from the agent config status file, since the `extra-instructions.md` file that backs them is deleted. Other status keys (`provider-mode`) are preserved, and the status file is removed entirely if nothing else remains. This keeps host-testing state consistent — without it, `config-agent` would still report host testing as enabled after a reset.
 - Missing directories are reported but do not cause an error.
 
@@ -1153,7 +1154,7 @@ customize-playwright-config --clear
 
 ## upload-instruction-file Usage
 
-`upload-instruction-file` creates or replaces a file under `$AGENT_PATH/instructions` using content read from stdin. The `<filename>` argument is appended to `$AGENT_PATH/instructions` to form the full target path (it is passed to `file-upload-lib`). This is a convenient way to push instruction/config files (e.g. `allowed-domains.yaml`, `email-permissions.yaml`, `extra-instructions.md`) into the agent without editing files in place.
+`upload-instruction-file` creates or replaces a file under `$AGENT_PATH/instructions` using content read from stdin. The `<filename>` argument is appended to `$AGENT_PATH/instructions` to form the full target path (it is passed to `file-upload-lib`). This is a convenient way to push instruction/config files (e.g. `allowed-domains.yaml`, `email-permissions.yaml`, `extra-instructions.md`, `extra-mcp-config.json`) into the agent without editing files in place.
 
 ```bash
 upload-instruction-file [-ap <agent-path>] [--allow-empty] <filename>
@@ -1180,6 +1181,9 @@ printf 'allowed:\n  - http://host.docker.internal:8080\n' | \
 
 # Pipe a local file into the instructions folder
 cat ./extra-instructions.md | upload-instruction-file extra-instructions.md
+
+# Add or replace MCP servers (see Extra MCP Servers)
+cat ./extra-mcp-config.json | upload-instruction-file extra-mcp-config.json
 
 # Use a custom agent path
 cat ./email-permissions.yaml | upload-instruction-file -ap /tmp/my-agent email-permissions.yaml
@@ -1529,6 +1533,55 @@ Per-run overrides are stored in `$AGENT_PATH/instructions/preset-context.json` u
 `manage-global-constants` behavior is unchanged except that it now also supports dotted keys for nested JSON in `global-context.json`.
 
 Use `preset-context` to read and update this file. See [preset-context Usage](#preset-context-usage).
+
+### Extra MCP Servers
+The agent connects to the MCP servers in its built-in `$AGENT_PATH/config/mcp-config.json` (`playwright` on port 3000, `email` on port 3002). To add servers or replace a default one, put a file at `$AGENT_PATH/instructions/extra-mcp-config.json`. This path is the default of the `EXTRA_MCP_CONFIG` agent parameter. The file uses the same `{"mcpServers": {...}}` format and is merged over the built-in config by server name:
+
+- A **new** name is added.
+- An **existing** name (`playwright`, `email`) replaces that default entry in full. Fields are not merged.
+- Default servers cannot be removed.
+- If the file does not exist, it is ignored.
+
+```json
+{
+  "mcpServers": {
+    "inventory": {
+      "transport": "streamable-http",
+      "url": "http://host.docker.internal:4100/mcp"
+    },
+    "fixtures": {
+      "transport": "stdio",
+      "command": "node",
+      "args": ["/agent/bin/fixtures-mcp.js"]
+    }
+  }
+}
+```
+
+Transports are `streamable-http` (the default when there is no `command`), `sse`, and `stdio` (the default when `command` is set). A stdio server is started by the agent, runs as `agentuser`, and can only use what the image and `agentuser` can reach.
+
+Upload the file with [`upload-instruction-file`](#upload-instruction-file-usage):
+
+```bash
+cat ./extra-mcp-config.json | upload-instruction-file extra-mcp-config.json
+```
+
+To remove it, run `reset-test-config -i`. That also deletes the other instruction files.
+
+The run **fails at startup** if:
+- the path exists but is not a regular file,
+- the file is not valid JSON or has no `mcpServers` object,
+- a server entry is not an object,
+- two servers expose a tool with the same name,
+- a server exposes a tool with the same name as a built-in local tool (for example `wait` or `reload_page`).
+
+The run then ends with status `incomplete`. The error is logged to `agent.log` and recorded as `exit_condition` in `test-results.json`.
+
+Notes:
+- `agentuser` can read the file (mode `640`, `root:agentgroup`), but cannot change it. If a server `url` or stdio `env` holds credentials, anyone who can read `/agent/instructions` can see them. The agent logs only server names.
+- Replacing `playwright` is allowed, but the agent assumes the browser server's tools are named `browser_*` and that it writes screenshots to `./outputs`.
+- Replacing a default server does not stop its local service. `playwright-mcp` and `email-mcp` still start unless they are turned off with `ENABLE_PLAYWRIGHT_MCP` / `ENABLE_EMAIL_MCP`.
+- An HTTP server on the host machine must be reached through `host.docker.internal`, not `localhost`.
 
 ## Security & Permissions
 
